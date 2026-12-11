@@ -1,0 +1,104 @@
+name: Build images
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Hermes version tag, for example v1.0.2
+        required: true
+        default: v1.0.2
+      asset_tag:
+        description: Folder on hermes-assets.nousresearch.com/releases/tag/, for example rc.3-v1.0.2
+        required: true
+        default: rc.3-v1.0.2
+      win_version:
+        description: Version in the Windows .msixbundle file name
+        required: true
+        default: 2026.8261.190.0
+      cli_digest:
+        description: Digest of docker.io/nousresearch/hermes-agent:<version>
+        required: true
+        default: sha256:08cb9e4a747055943ab6e7d9c3940c1a622cd032e7bf2f0c63cf9afcb080158a
+  push:
+    branches: [main]
+    paths: [Dockerfile, .github/workflows/image.yml]
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  VERSION: ${{ inputs.version || 'v1.0.2' }}
+  ASSET_TAG: ${{ inputs.asset_tag || 'rc.3-v1.0.2' }}
+  WIN_VERSION: ${{ inputs.win_version || '2026.8261.190.0' }}
+  CLI_DIGEST: ${{ inputs.cli_digest || 'sha256:08cb9e4a747055943ab6e7d9c3940c1a622cd032e7bf2f0c63cf9afcb080158a' }}
+
+jobs:
+  gui:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: mac
+            suffix: -mac
+          - kind: windows
+            suffix: -windows
+          - kind: linux
+            suffix: -linux
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick file name
+        run: |
+          V="${VERSION#v}"
+          case "${{ matrix.kind }}" in
+            mac)     FILE="HermesBundled-$V-mac-arm64.dmg" ;;
+            windows) FILE="HermesBundled-$WIN_VERSION-win.msixbundle" ;;
+            linux)   FILE="HermesBundled-$V-linux-x86_64.AppImage" ;;
+          esac
+          echo "FILE=$FILE" >> "$GITHUB_ENV"
+
+      # Upstream publishes no hash list. Print the SHA-256, and check it
+      # against the version folder when the file is listed there.
+      - name: Download installer from upstream
+        run: |
+          curl -fSL --retry 3 -o "$FILE" "https://hermes-assets.nousresearch.com/releases/tag/$ASSET_TAG/$FILE"
+          ls -l "$FILE"
+          sha256sum "$FILE"
+          if grep -q "  $FILE\$" "$VERSION/SHA256SUMS" 2>/dev/null; then
+            grep "  $FILE\$" "$VERSION/SHA256SUMS" | sha256sum -c -
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          build-args: FILE=${{ env.FILE }}
+          push: true
+          provenance: false
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ env.VERSION }}${{ matrix.suffix }}
+            ghcr.io/${{ github.repository }}:latest${{ matrix.suffix }}
+
+  # Copy the official CLI image from Docker Hub without changes.
+  cli:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copy official image
+        run: |
+          echo "${{ github.token }}" | skopeo login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for tag in "$VERSION-cli" latest-cli; do
+            skopeo copy --all --retry-times 3 \
+              "docker://docker.io/nousresearch/hermes-agent@$CLI_DIGEST" \
+              "docker://ghcr.io/${{ github.repository }}:$tag"
+          done
+          skopeo inspect --raw "docker://ghcr.io/${{ github.repository }}:$VERSION-cli" | sha256sum

@@ -30,10 +30,15 @@ jobs:
           docker logout ghcr.io || true
           docker pull "$IMG"
           id=$(docker create "$IMG" x)
-          docker cp "$id":/ - | tar -x -C "$RUNNER_TEMP" --wildcards 'HermesBundled-*'
+          docker cp "$id":/ "$RUNNER_TEMP/out"
           docker rm "$id"
-          cd "$RUNNER_TEMP" && ls -l HermesBundled-*
-          for f in HermesBundled-*; do grep "  $f\$" "$GITHUB_WORKSPACE/$SUMS" | sha256sum -c -; done
+          cd "$RUNNER_TEMP/out" && ls -l
+          n=0
+          for f in HermesBundled-*; do
+            grep "  $f\$" "$GITHUB_WORKSPACE/$SUMS" | sha256sum -c -
+            n=$((n+1))
+          done
+          test "$n" = 1
 
   cli:
     runs-on: ubuntu-latest

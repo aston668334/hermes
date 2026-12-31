@@ -11,13 +11,13 @@ All images are on `ghcr.io/aston668334/hermes`. They need no login.
 
 | What | System | Image tag | File in the image |
 |---|---|---|---|
-| GUI | macOS arm64 (Apple Silicon) | `v1.0.2-mac` | `HermesBundled-1.0.2-mac-arm64.dmg` (863 MB) |
+| GUI | macOS arm64 (Apple Silicon) | `v1.1.2-mac` | `HermesBundled-1.1.2-mac-arm64.dmg` (894 MB) |
 | GUI | Windows | `v1.1.2-windows` | `HermesBundled-2026.8665.2170.0-win.msixbundle` (3.3 GB) |
 | GUI | Linux x86_64 | `v1.0.2-linux` | `HermesBundled-1.0.2-linux-x86_64.AppImage` (1.0 GB) |
 | CLI | Linux container (amd64, arm64) | `v1.0.2-cli` | Runs Hermes Agent |
 
 Each tag also has a `latest-...` form, for example `latest-cli`.
-The older Windows version stays available as `v1.0.2-windows`.
+The older versions stay available as `v1.0.2-windows` and `v1.0.2-mac`.
 
 ## GUI: get the installer
 
@@ -26,13 +26,13 @@ The GUI images hold only the installer file.
 macOS or Linux:
 
 ```sh
-TAG=v1.0.2-mac
-FILE=HermesBundled-1.0.2-mac-arm64.dmg
+TAG=v1.1.2-mac
+FILE=HermesBundled-1.1.2-mac-arm64.dmg
 docker pull ghcr.io/aston668334/hermes:$TAG
 id=$(docker create ghcr.io/aston668334/hermes:$TAG x)
 docker cp "$id":/$FILE .
 docker rm "$id"
-shasum -a 256 $FILE        # compare with v1.0.2/SHA256SUMS
+shasum -a 256 $FILE        # compare with SHA256SUMS in the version folder
 ```
 
 Windows PowerShell:
@@ -67,7 +67,7 @@ The `-v ~/.hermes:/opt/data` option keeps your settings and data on your compute
 ## Hashes
 
 The upstream server publishes no hash list.
-`v1.0.2/SHA256SUMS` and `v1.1.2/SHA256SUMS` (Windows only) hold hashes of files downloaded from the official server.
+`v1.0.2/SHA256SUMS` and `v1.1.2/SHA256SUMS` (Windows and macOS) hold hashes of files downloaded from the official server.
 The build workflow downloads each file again and checks it against this list.
 The **Verify images** workflow pulls each image without login and checks it again.
 

@@ -3,6 +3,11 @@ name: Build images
 on:
   workflow_dispatch:
     inputs:
+      only:
+        description: Build everything, or only one image
+        type: choice
+        options: [all, mac, windows, linux, cli]
+        default: all
       version:
         description: Hermes version tag, for example v1.0.2
         required: true
@@ -19,9 +24,6 @@ on:
         description: Digest of docker.io/nousresearch/hermes-agent:<version>
         required: true
         default: sha256:08cb9e4a747055943ab6e7d9c3940c1a622cd032e7bf2f0c63cf9afcb080158a
-  push:
-    branches: [main]
-    paths: [Dockerfile, .github/workflows/image.yml]
 
 permissions:
   contents: read
@@ -35,17 +37,12 @@ env:
 
 jobs:
   gui:
+    if: inputs.only != 'cli'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - kind: mac
-            suffix: -mac
-          - kind: windows
-            suffix: -windows
-          - kind: linux
-            suffix: -linux
+        kind: ${{ fromJSON(inputs.only == 'all' && '["mac","windows","linux"]' || format('["{0}"]', inputs.only)) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -86,11 +83,12 @@ jobs:
           push: true
           provenance: false
           tags: |
-            ghcr.io/${{ github.repository }}:${{ env.VERSION }}${{ matrix.suffix }}
-            ghcr.io/${{ github.repository }}:latest${{ matrix.suffix }}
+            ghcr.io/${{ github.repository }}:${{ env.VERSION }}-${{ matrix.kind }}
+            ghcr.io/${{ github.repository }}:latest-${{ matrix.kind }}
 
   # Copy the official CLI image from Docker Hub without changes.
   cli:
+    if: inputs.only == 'all' || inputs.only == 'cli'
     runs-on: ubuntu-latest
     steps:
       - name: Copy official image

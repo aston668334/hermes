@@ -9,22 +9,28 @@ on:
         description: Image version tag, for example v1.0.2
         required: true
         default: v1.0.2
+      only:
+        description: Check everything, or only one image
+        type: choice
+        options: [all, mac, windows, linux, cli]
+        default: all
 
 permissions:
   contents: read
 
 jobs:
   gui:
+    if: inputs.only != 'cli'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        suffix: [-mac, -linux, -windows]
+        kind: ${{ fromJSON(inputs.only == 'all' && '["mac","windows","linux"]' || format('["{0}"]', inputs.only)) }}
     steps:
       - uses: actions/checkout@v4
       - name: Pull and check installer
         env:
-          IMG: ghcr.io/${{ github.repository }}:${{ inputs.version }}${{ matrix.suffix }}
+          IMG: ghcr.io/${{ github.repository }}:${{ inputs.version }}-${{ matrix.kind }}
           SUMS: ${{ inputs.version }}/SHA256SUMS
         run: |
           docker logout ghcr.io || true
@@ -41,6 +47,7 @@ jobs:
           test "$n" = 1
 
   cli:
+    if: inputs.only == 'all' || inputs.only == 'cli'
     runs-on: ubuntu-latest
     steps:
       - name: Pull and run CLI
